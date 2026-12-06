@@ -28,3 +28,6 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Local reference docs
+Antigravity Portfolio Prompt and Code.md
