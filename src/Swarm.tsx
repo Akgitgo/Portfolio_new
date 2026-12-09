@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { useGSAP } from '@gsap/react';
 
@@ -25,26 +25,20 @@ export const AGENT_ROLES = [
 ];
 
 const TOTAL = 120;
-const GREETING = 'नमस्कार, मी आर्य';
 
-function splitGraphemes(text: string): string[] {
-  const SegmenterCtor = (
-    Intl as unknown as {
-      Segmenter?: new (
-        locale: string,
-        opts: { granularity: string }
-      ) => { segment: (input: string) => Iterable<{ segment: string }> };
-    }
-  ).Segmenter;
-
-  if (SegmenterCtor) {
-    const seg = new SegmenterCtor('mr', { granularity: 'grapheme' });
-    return Array.from(seg.segment(text), (s) => s.segment);
-  }
-  return Array.from(text);
-}
-
-const GREETING_CHARS = splitGraphemes(GREETING);
+const INTRO_GREETINGS = [
+  { text: 'नमस्कार, मी आर्य', lang: 'mr', name: 'Marathi' },
+  { text: "Hello, I'm Arya", lang: 'en', name: 'English' },
+  { text: 'नमस्ते, मैं आर्य हूँ', lang: 'hi', name: 'Hindi' },
+  { text: 'Bonjour, je suis Arya', lang: 'fr', name: 'French' },
+  { text: 'Hola, soy Arya', lang: 'es', name: 'Spanish' },
+  { text: 'こんにちは、アーリャです', lang: 'ja', name: 'Japanese' },
+  { text: '안녕하세요, 아리아입니다', lang: 'ko', name: 'Korean' },
+  { text: 'Hallo, ich bin Arya', lang: 'de', name: 'German' },
+  { text: 'Ciao, sono Arya', lang: 'it', name: 'Italian' },
+  { text: 'Olá, eu sou Arya', lang: 'pt', name: 'Portuguese' },
+  { text: 'स्वागतम्, अहम् आर्यः', lang: 'sa', name: 'Sanskrit' },
+];
 
 interface SwarmProps {
   onDone: () => void;
@@ -52,9 +46,52 @@ interface SwarmProps {
 
 export default function Swarm({ onDone }: SwarmProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
   const tl = useRef<gsap.core.Timeline | null>(null);
   const [count, setCount] = useState(0);
   const [started, setStarted] = useState(false);
+  const [langIndex, setLangIndex] = useState(0);
+
+  // Cycle greeting across all languages every ~1 second (iPhone Hello style)
+  useEffect(() => {
+    let swapTimer: number | undefined;
+    const intervalId = window.setInterval(() => {
+      const el = titleRef.current;
+      if (!el) {
+        setLangIndex((prev) => (prev + 1) % INTRO_GREETINGS.length);
+        return;
+      }
+      gsap.to(el, {
+        yPercent: -105,
+        opacity: 0,
+        duration: 0.22,
+        ease: 'power2.in',
+        force3D: true,
+        onComplete: () => {
+          setLangIndex((prev) => (prev + 1) % INTRO_GREETINGS.length);
+          swapTimer = window.setTimeout(() => {
+            if (!titleRef.current) return;
+            gsap.fromTo(
+              titleRef.current,
+              { yPercent: 105, opacity: 0 },
+              {
+                yPercent: 0,
+                opacity: 1,
+                duration: 0.34,
+                ease: 'power3.out',
+                force3D: true,
+              }
+            );
+          }, 16);
+        },
+      });
+    }, 1050);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (swapTimer) window.clearTimeout(swapTimer);
+    };
+  }, []);
 
   const finish = () => {
     if (!ref.current) {
@@ -91,6 +128,7 @@ export default function Swarm({ onDone }: SwarmProps) {
             y: gsap.utils.random(60, Math.max(120, h - 60)),
             duration: gsap.utils.random(0.48, 0.85),
             ease: 'power3.inOut',
+            force3D: true,
           },
           i * 0.05 + k * 0.7
         );
@@ -100,9 +138,10 @@ export default function Swarm({ onDone }: SwarmProps) {
         a,
         {
           x: w / 2 + (i - 3.5) * 24,
-          y: h / 2 - 72,
+          y: h / 2 - 84,
           duration: 0.8,
           ease: 'power4.inOut',
+          force3D: true,
         },
         3.8
       );
@@ -118,13 +157,6 @@ export default function Swarm({ onDone }: SwarmProps) {
       },
       0
     );
-
-    tl.current.fromTo(
-      '.swarm-title span',
-      { yPercent: 110 },
-      { yPercent: 0, stagger: 0.045, duration: 0.6, ease: 'power4.out' },
-      3.1
-    );
   };
 
   useGSAP(
@@ -133,6 +165,8 @@ export default function Swarm({ onDone }: SwarmProps) {
     },
     { scope: ref }
   );
+
+  const current = INTRO_GREETINGS[langIndex];
 
   return (
     <div className="swarm" ref={ref} role="dialog" aria-modal="true" aria-label="Swarm intro">
@@ -150,11 +184,14 @@ export default function Swarm({ onDone }: SwarmProps) {
         </svg>
       ))}
 
-      <h2 className="swarm-title" aria-label="Namaskar, Me Arya">
-        {GREETING_CHARS.map((ch, i) => (
-          <span key={`${ch}-${i}`}>{ch === ' ' ? '\u00A0' : ch}</span>
-        ))}
-      </h2>
+      <div className="swarm-stage">
+        <span className="swarm-lang mono">{current.name}</span>
+        <h2 className="swarm-title">
+          <span ref={titleRef} lang={current.lang} className="swarm-title-word">
+            {current.text}
+          </span>
+        </h2>
+      </div>
 
       <p className="swarm-count">
         {count} / {TOTAL}
