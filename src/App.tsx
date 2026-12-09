@@ -293,6 +293,7 @@ export default function App() {
       let agentCursor = 0;
       let rafQueued = false;
       const busy = agents.map(() => false);
+      const drifting = agents.map(() => false);
       const inFlight = new Set<HTMLElement>();
       const timers: number[] = [];
 
@@ -305,12 +306,12 @@ export default function App() {
       const clampPos = (x: number, y: number) => {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        const isMobile = vw <= 860;
-        const rightPad = isMobile ? 56 : 82;
-        const bottomPad = isMobile ? 96 : 56;
-        const topPad = isMobile ? 68 : 74;
+        const isMobile = vw <= 768;
+        const rightPad = isMobile ? 64 : 88;
+        const bottomPad = isMobile ? 98 : 52;
+        const topPad = 72;
         return {
-          x: Math.min(Math.max(10, x), Math.max(36, vw - rightPad)),
+          x: Math.min(Math.max(10, x), Math.max(40, vw - rightPad)),
           y: Math.min(Math.max(topPad, y), Math.max(120, vh - bottomPad)),
         };
       };
@@ -345,30 +346,89 @@ export default function App() {
         timers.push(tid);
       };
 
+      const startIdleDrift = (idx: number) => {
+        if (disposed || busy[idx] || drifting[idx]) return;
+        drifting[idx] = true;
+
+        const agent = agents[idx];
+        const pointer = agent.querySelector('svg');
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const isMobile = vw <= 768;
+
+        let rawX: number;
+        let rawY: number;
+        if (isMobile) {
+          const topBand = idx < 4;
+          rawX = gsap.utils.random(14, Math.max(48, vw - 70));
+          rawY = topBand
+            ? gsap.utils.random(72, 96)
+            : gsap.utils.random(Math.max(130, vh - 120), Math.max(140, vh - 100));
+        } else {
+          // Gentle perimeter drift on outer sides / corners, staying off main center reading column
+          const leftSide = idx % 2 === 0;
+          const sideMargin = Math.max(76, Math.min(180, (vw - 1180) / 2 + 60));
+          rawX = leftSide
+            ? gsap.utils.random(18, sideMargin)
+            : gsap.utils.random(Math.max(vw - sideMargin - 70, vw * 0.78), vw - 88);
+          rawY = gsap.utils.random(92, Math.max(180, vh - 96));
+        }
+
+        const pos = clampPos(rawX, rawY);
+        if (pointer) {
+          gsap.to(pointer, { rotation: gsap.utils.random(-12, 12), duration: 1.8, ease: 'sine.inOut' });
+        }
+
+        gsap.to(agent, {
+          x: pos.x,
+          y: pos.y,
+          scale: isMobile ? 0.86 : 0.92,
+          opacity: isMobile ? 0.26 : 0.42,
+          duration: gsap.utils.random(3.4, 5.2),
+          ease: 'sine.inOut',
+          force3D: true,
+          onComplete: () => {
+            drifting[idx] = false;
+            if (!disposed && !busy[idx]) {
+              startIdleDrift(idx);
+            }
+          },
+        });
+      };
+
       const strikeTarget = (
         agentIdx: number,
         target: HTMLElement,
         onFinished: () => void
       ) => {
         const agent = agents[agentIdx];
+        const pointer = agent.querySelector('svg');
         const color = AGENT_COLORS[agentIdx];
         const speed = speedRef.current;
         const isAuto = autoBuildRef.current;
+
+        drifting[agentIdx] = false;
         busy[agentIdx] = true;
         inFlight.add(target);
+        gsap.killTweensOf(agent);
+        if (pointer) gsap.killTweensOf(pointer);
 
+        const vw = window.innerWidth;
+        const isMobile = vw <= 768;
         const rect = target.getBoundingClientRect();
-        const isMobile = window.innerWidth <= 860;
-        const entry = clampPos(
-          rect.left + (isMobile ? 10 : 12),
-          rect.top + Math.min(24, rect.height * 0.28)
-        );
+
+        const entryX = rect.left + (isMobile ? 12 : 16);
+        const entryY = rect.top + Math.min(26, Math.max(12, rect.height * 0.28));
+        const sweepSpan = isMobile
+          ? Math.min(Math.max(115, rect.width * 0.68), Math.max(130, vw - 86))
+          : Math.min(Math.max(160, rect.width * 0.62), 340);
+
+        const entry = clampPos(entryX, entryY);
         const sweepEnd = clampPos(
-          rect.left + Math.max(isMobile ? 48 : 56, rect.width - (isMobile ? 48 : 30)),
-          rect.top + Math.min(rect.height * 0.65, isMobile ? 84 : 110)
+          entryX + sweepSpan,
+          rect.top + Math.min(Math.max(24, rect.height * 0.62), isMobile ? 84 : 108)
         );
 
-        // Sweet-spot pacing: just slightly calmer than earlier so every sweep reads cleanly
         const flyDur = Math.max(0.18, (isAuto ? 0.42 : 0.32) / speed);
         const sweepDur = Math.max(0.2, (isAuto ? 0.48 : 0.36) / speed);
         const settleDelay = Math.max(0.08, (isAuto ? 0.16 : 0.1) / speed);
@@ -377,26 +437,32 @@ export default function App() {
           onComplete: () => {
             inFlight.delete(target);
             busy[agentIdx] = false;
-            if (!disposed) onFinished();
+            if (disposed) return;
+            onFinished();
+            if (!busy[agentIdx]) {
+              startIdleDrift(agentIdx);
+            }
           },
         });
 
-        // 1. Glide smoothly to top-left entry of target card
+        // 1. Glide smoothly to target card's entry corner
         tl.to(agent, {
           x: entry.x,
           y: entry.y,
-          rotation: -8,
-          opacity: 0.96,
+          scale: isMobile ? 0.94 : 1.02,
+          opacity: 0.98,
           duration: flyDur,
           ease: 'power2.out',
           force3D: true,
         });
+        if (pointer) {
+          tl.to(pointer, { rotation: -8, duration: flyDur, ease: 'power2.out' }, 0);
+        }
 
-        // 2. Sweep visibly across the entire card
+        // 2. Sweep cleanly across the content (tag stays level, only pointer tilts)
         tl.to(agent, {
           x: sweepEnd.x,
           y: sweepEnd.y,
-          rotation: 8,
           duration: sweepDur,
           ease: 'sine.inOut',
           force3D: true,
@@ -407,7 +473,7 @@ export default function App() {
                 ping,
                 { scale: 0.4, opacity: 0.95 },
                 {
-                  scale: 2.6,
+                  scale: 2.5,
                   opacity: 0,
                   duration: Math.max(0.32, 0.7 / speed),
                   ease: 'power2.out',
@@ -417,55 +483,33 @@ export default function App() {
             }
           },
         });
+        if (pointer) {
+          tl.to(pointer, { rotation: 10, duration: sweepDur, ease: 'sine.inOut' }, flyDur);
+        }
 
-        // 3. Card materializes ONLY after the agent has moved through it
+        // 3. Materialize the card right as the sweep completes across it
         tl.call(() => {
           if (!disposed) materializeElement(target, color);
         });
 
-        // 4. Brief calm settle beat before moving to next card
+        // 4. Ease gently out before next assignment or idle drift
         tl.to(agent, {
-          opacity: 0.52,
-          rotation: 0,
+          scale: isMobile ? 0.88 : 0.94,
+          opacity: isMobile ? 0.36 : 0.52,
           duration: settleDelay,
           ease: 'sine.out',
           force3D: true,
         });
+        if (pointer) {
+          tl.to(pointer, { rotation: 0, duration: settleDelay, ease: 'sine.out' }, '<');
+        }
       };
 
-      const parkIdleAgents = () => {
-        const vw = window.innerWidth;
-        const vh = window.innerHeight;
-        const isMobile = vw <= 860;
-        agents.forEach((agent, idx) => {
-          if (busy[idx]) return;
-          if (isMobile) {
-            // Keep idle agents neatly tucked near the top/bottom edges out of text and above the dock
-            const col = idx % 4;
-            const x = 14 + col * ((vw - 74) / 3);
-            const y = idx < 4 ? 70 : Math.max(140, vh - 104);
-            gsap.to(agent, {
-              x,
-              y,
-              opacity: 0.28,
-              rotation: 0,
-              duration: 0.85,
-              ease: 'sine.inOut',
-              force3D: true,
-            });
-            return;
+      const ensureIdleDrifts = () => {
+        agents.forEach((_, idx) => {
+          if (!busy[idx] && !drifting[idx]) {
+            startIdleDrift(idx);
           }
-          const x = idx % 2 === 0 ? 22 : Math.max(40, vw - 82);
-          const y = 110 + ((idx * 68) % Math.max(180, vh - 180));
-          gsap.to(agent, {
-            x,
-            y,
-            opacity: 0.38,
-            rotation: 0,
-            duration: 0.9,
-            ease: 'sine.inOut',
-            force3D: true,
-          });
         });
       };
 
@@ -474,6 +518,8 @@ export default function App() {
 
         const allTargets = Array.from(document.querySelectorAll<HTMLElement>('.build-target'));
         const vh = window.innerHeight;
+        const vw = window.innerWidth;
+        const isMobile = vw <= 768;
         const speed = speedRef.current;
 
         if (autoBuildRef.current) {
@@ -485,11 +531,10 @@ export default function App() {
 
           if (!nextTarget) {
             setAutoBuild(false);
-            parkIdleAgents();
+            ensureIdleDrifts();
             return;
           }
 
-          const isMobile = window.innerWidth <= 860;
           const rect = nextTarget.getBoundingClientRect();
           const needsScroll = rect.top < 92 || rect.bottom > (isMobile ? vh - 104 : vh - 64);
           const idx = agentCursor++ % agents.length;
@@ -521,9 +566,8 @@ export default function App() {
           return;
         }
 
-        // Scroll-triggered mode: build unbuilt elements visible safely between header and bottom dock
-        const isMobile = window.innerWidth <= 860;
-        const bottomSafe = isMobile ? vh - 96 : vh - 24;
+        // Scroll-triggered mode: build unbuilt elements visible safely between header and dock
+        const bottomSafe = isMobile ? vh - 96 : vh - 28;
         const visibleUnbuilt = allTargets.filter((el) => {
           if (el.dataset.built === '1' || inFlight.has(el)) return false;
           const r = el.getBoundingClientRect();
@@ -531,7 +575,7 @@ export default function App() {
         });
 
         if (!visibleUnbuilt.length) {
-          parkIdleAgents();
+          ensureIdleDrifts();
           return;
         }
 
@@ -558,30 +602,43 @@ export default function App() {
         });
       };
 
+      const onResize = () => {
+        agents.forEach((agent, idx) => {
+          if (!busy[idx]) {
+            drifting[idx] = false;
+            gsap.killTweensOf(agent);
+          }
+        });
+        ensureIdleDrifts();
+        schedulePump();
+      };
+
       agents.forEach((agent, idx) => {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
         const pos = clampPos(
-          ((vw - 70) / 8) * idx + 18,
+          ((vw - 80) / 8) * idx + 20,
           Math.min(vh - 115, 96 + (idx % 3) * 52)
         );
         gsap.set(agent, {
           x: pos.x,
           y: pos.y,
-          opacity: 0.45,
+          opacity: vw <= 768 ? 0.28 : 0.44,
+          scale: vw <= 768 ? 0.86 : 0.92,
           force3D: true,
         });
       });
 
       updateProgress();
       pumpQueue();
+      ensureIdleDrifts();
 
       const lenis = lenisRef.current;
       if (lenis) {
         lenis.on('scroll', schedulePump);
       }
       window.addEventListener('scroll', schedulePump, { passive: true });
-      window.addEventListener('resize', schedulePump, { passive: true });
+      window.addEventListener('resize', onResize, { passive: true });
 
       const onScan = () => {
         updateProgress();
@@ -596,7 +653,7 @@ export default function App() {
         }
         timers.forEach((t) => window.clearTimeout(t));
         window.removeEventListener('scroll', schedulePump);
-        window.removeEventListener('resize', schedulePump);
+        window.removeEventListener('resize', onResize);
         window.removeEventListener('swarm:scan', onScan);
         document.documentElement.classList.remove('swarm-ready');
       };
