@@ -115,17 +115,18 @@ export default function Swarm({ onDone }: SwarmProps) {
     tl.current = gsap.timeline({ onComplete: finish });
 
     agents.forEach((a, i) => {
+      const margin = Math.min(44, w * 0.08);
       const startEdge = i % 4;
-      const startX = startEdge === 0 ? -30 : startEdge === 2 ? w + 30 : gsap.utils.random(0, w);
-      const startY = startEdge === 1 ? -30 : startEdge === 3 ? h + 30 : gsap.utils.random(0, h);
+      const startX = startEdge === 0 ? -30 : startEdge === 2 ? w + 30 : gsap.utils.random(margin, w - margin);
+      const startY = startEdge === 1 ? -30 : startEdge === 3 ? h + 30 : gsap.utils.random(margin, h - margin);
       gsap.set(a, { x: startX, y: startY, opacity: 1 });
 
       for (let k = 0; k < 5; k++) {
         tl.current!.to(
           a,
           {
-            x: gsap.utils.random(60, Math.max(120, w - 60)),
-            y: gsap.utils.random(60, Math.max(120, h - 60)),
+            x: gsap.utils.random(margin, Math.max(margin + 40, w - margin - 24)),
+            y: gsap.utils.random(margin + 20, Math.max(margin + 60, h - margin - 100)),
             duration: gsap.utils.random(0.48, 0.85),
             ease: 'power3.inOut',
             force3D: true,
@@ -134,11 +135,12 @@ export default function Swarm({ onDone }: SwarmProps) {
         );
       }
 
+      const spread = Math.min(24, Math.max(14, (w - 80) / 8));
       tl.current!.to(
         a,
         {
-          x: w / 2 + (i - 3.5) * 24,
-          y: h / 2 - 84,
+          x: w / 2 + (i - 3.5) * spread - 10,
+          y: h / 2 - (w < 640 ? 96 : 112),
           duration: 0.8,
           ease: 'power4.inOut',
           force3D: true,
@@ -180,7 +182,13 @@ export default function Swarm({ onDone }: SwarmProps) {
           style={{ color }}
           aria-hidden="true"
         >
-          <path d="M3 2l18 8-8 3-3 8z" fill="currentColor" />
+          <path
+            d="M3 2l18 8-8 3-3 8z"
+            fill="currentColor"
+            stroke="rgba(14,15,18,0.85)"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
         </svg>
       ))}
 

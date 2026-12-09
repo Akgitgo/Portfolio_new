@@ -1279,8 +1279,16 @@ html.swarm-ready .build-target:not([data-built="1"]) {
     display: none;
   }
 
+  .idle-agent svg {
+    width: 15px;
+    height: 15px;
+  }
+
   .agent-tag {
-    display: none;
+    margin-top: 11px;
+    padding: 1px 4px;
+    font-size: 8px;
+    border-radius: 4px;
   }
 
   .build-dock {

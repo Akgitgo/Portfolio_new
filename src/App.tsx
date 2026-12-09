@@ -305,9 +305,13 @@ export default function App() {
       const clampPos = (x: number, y: number) => {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
+        const isMobile = vw <= 860;
+        const rightPad = isMobile ? 56 : 82;
+        const bottomPad = isMobile ? 96 : 56;
+        const topPad = isMobile ? 68 : 74;
         return {
-          x: Math.min(Math.max(12, x), Math.max(40, vw - 76)),
-          y: Math.min(Math.max(74, y), Math.max(110, vh - 44)),
+          x: Math.min(Math.max(10, x), Math.max(36, vw - rightPad)),
+          y: Math.min(Math.max(topPad, y), Math.max(120, vh - bottomPad)),
         };
       };
 
@@ -354,10 +358,14 @@ export default function App() {
         inFlight.add(target);
 
         const rect = target.getBoundingClientRect();
-        const entry = clampPos(rect.left + 12, rect.top + Math.min(22, rect.height * 0.35));
+        const isMobile = window.innerWidth <= 860;
+        const entry = clampPos(
+          rect.left + (isMobile ? 10 : 12),
+          rect.top + Math.min(24, rect.height * 0.28)
+        );
         const sweepEnd = clampPos(
-          rect.left + Math.max(52, rect.width - 28),
-          rect.top + Math.min(rect.height * 0.72, 110)
+          rect.left + Math.max(isMobile ? 48 : 56, rect.width - (isMobile ? 48 : 30)),
+          rect.top + Math.min(rect.height * 0.65, isMobile ? 84 : 110)
         );
 
         // Sweet-spot pacing: just slightly calmer than earlier so every sweep reads cleanly
@@ -428,9 +436,26 @@ export default function App() {
       const parkIdleAgents = () => {
         const vw = window.innerWidth;
         const vh = window.innerHeight;
+        const isMobile = vw <= 860;
         agents.forEach((agent, idx) => {
           if (busy[idx]) return;
-          const x = idx % 2 === 0 ? 22 : Math.max(40, vw - 76);
+          if (isMobile) {
+            // Keep idle agents neatly tucked near the top/bottom edges out of text and above the dock
+            const col = idx % 4;
+            const x = 14 + col * ((vw - 74) / 3);
+            const y = idx < 4 ? 70 : Math.max(140, vh - 104);
+            gsap.to(agent, {
+              x,
+              y,
+              opacity: 0.28,
+              rotation: 0,
+              duration: 0.85,
+              ease: 'sine.inOut',
+              force3D: true,
+            });
+            return;
+          }
+          const x = idx % 2 === 0 ? 22 : Math.max(40, vw - 82);
           const y = 110 + ((idx * 68) % Math.max(180, vh - 180));
           gsap.to(agent, {
             x,
@@ -464,8 +489,9 @@ export default function App() {
             return;
           }
 
+          const isMobile = window.innerWidth <= 860;
           const rect = nextTarget.getBoundingClientRect();
-          const needsScroll = rect.top < 96 || rect.bottom > vh - 64;
+          const needsScroll = rect.top < 92 || rect.bottom > (isMobile ? vh - 104 : vh - 64);
           const idx = agentCursor++ % agents.length;
 
           if (needsScroll && lenisRef.current) {
@@ -495,11 +521,13 @@ export default function App() {
           return;
         }
 
-        // Scroll-triggered mode: 2 agents in DOM order for crisp, readable pacing
+        // Scroll-triggered mode: build unbuilt elements visible safely between header and bottom dock
+        const isMobile = window.innerWidth <= 860;
+        const bottomSafe = isMobile ? vh - 96 : vh - 24;
         const visibleUnbuilt = allTargets.filter((el) => {
           if (el.dataset.built === '1' || inFlight.has(el)) return false;
           const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0 && r.top < vh - 20 && r.bottom > 54;
+          return r.width > 0 && r.height > 0 && r.top < bottomSafe && r.bottom > 64;
         });
 
         if (!visibleUnbuilt.length) {
@@ -507,7 +535,7 @@ export default function App() {
           return;
         }
 
-        const maxConcurrent = 2;
+        const maxConcurrent = isMobile ? 1 : 2;
         const activeCount = busy.filter(Boolean).length;
         const slots = Math.max(0, maxConcurrent - activeCount);
 
@@ -531,10 +559,16 @@ export default function App() {
       };
 
       agents.forEach((agent, idx) => {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const pos = clampPos(
+          ((vw - 70) / 8) * idx + 18,
+          Math.min(vh - 115, 96 + (idx % 3) * 52)
+        );
         gsap.set(agent, {
-          x: (window.innerWidth / 9) * (idx + 1),
-          y: 110 + (idx % 3) * 60,
-          opacity: 0.55,
+          x: pos.x,
+          y: pos.y,
+          opacity: 0.45,
           force3D: true,
         });
       });
