@@ -8,6 +8,7 @@ import SpotlightCard from './SpotlightCard';
 import StackMarquee from './StackMarquee';
 import DocTimelineDemo, { APEXMEDLAW_SAMPLE_EVENTS } from './DocTimelineDemo';
 import GitHubHeatmap from './GitHubHeatmap';
+import HandHud from './HandHud';
 import {
   achievements,
   badges,
@@ -30,6 +31,12 @@ const Title = ({ children }: { children: string }) => (
     </span>
   </h2>
 );
+
+// Projects whose case study carries the hand-tracking HUD, with their pinchable targets
+const HUD_ACTIONS: Record<string, string[]> = {
+  jarvis: ['Dispatch task', 'Open vault', 'Mute voice'],
+  nexusglass: ['Zoom graph', 'Pan graph', 'Lock node'],
+};
 
 type LabCategory = 'All' | 'AI & Agents' | 'Full-Stack' | 'Hardware/Systems';
 
@@ -669,6 +676,13 @@ export default function Sections() {
               <h4>System Architecture</h4>
               <div className="modal-arch">{selectedProject.architecture}</div>
             </div>
+
+            {HUD_ACTIONS[selectedProject.id] && (
+              <div className="modal-block">
+                <h4>Hand-Tracking HUD</h4>
+                <HandHud key={selectedProject.id} actions={HUD_ACTIONS[selectedProject.id]} />
+              </div>
+            )}
 
             {selectedProject.id === 'apexmedlaw' && (
               <div className="modal-block">
