@@ -1,0 +1,37 @@
+name: Refresh GitHub Heatmap
+
+on:
+  schedule:
+    - cron: '15 2 * * *' # Daily at 02:15 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-heatmap:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Fetch GitHub contributions
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_USERNAME: Akgitgo
+        run: node scripts/fetch-github-heatmap.mjs
+
+      - name: Commit updated heatmap data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/data/githubHeatmap.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: refresh GitHub contribution heatmap"
+            git push
+          fi

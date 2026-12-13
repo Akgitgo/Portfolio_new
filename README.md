@@ -1,28 +1,16 @@
-# Developer Portfolio
+# Arya Kulkarni — Portfolio
 
-> Personal developer portfolio built with Next.js, TypeScript, and Tailwind CSS.
+AI Automation Engineer & Systems Developer. Built with Vite, React, TypeScript, GSAP and Lenis.
 
-![Next.js](https://img.shields.io/badge/Next.js-15-black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5-blue)
+The hero is a live multi-agent orchestration graph modelled on the JARVIS architecture
+(gesture/voice → FastAPI orchestrator → Redis → six agents). Click it to dispatch a task.
 
-## Overview
-
-Personal software engineering and AI portfolio showcasing projects, experience, skills, and downloadable resume assets.
-
-## Tech Stack
-
-- **Framework:** Next.js, React, TypeScript
-- **Styling:** Tailwind CSS
-
-## Installation & Setup
+## Run
 
 ```bash
 npm install
-npm run dev
+npm run dev      # http://localhost:3000
+npm run build
 ```
 
-Open `http://localhost:3000`.
-
-## License & Contributing
-
-Contributions and feedback are welcome via pull requests.
+Optional: create `.env` with `VITE_FORMSPREE_ID=your_form_id` to enable the contact form.

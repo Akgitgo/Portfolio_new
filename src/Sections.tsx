@@ -2,6 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { useGSAP } from '@gsap/react';
+import OrchestrationGraph from './hero/OrchestrationGraph';
+import DecryptText from './DecryptText';
+import SpotlightCard from './SpotlightCard';
+import StackMarquee from './StackMarquee';
+import DocTimelineDemo, { APEXMEDLAW_SAMPLE_EVENTS } from './DocTimelineDemo';
+import GitHubHeatmap from './GitHubHeatmap';
 import {
   achievements,
   badges,
@@ -13,13 +19,14 @@ import {
   profile,
   projects,
   ProjectItem,
-  stack,
 } from './data';
 
 const Title = ({ children }: { children: string }) => (
   <h2 className="section-title build-target">
     <span className="mask">
-      <span className="rise">{children}</span>
+      <span className="rise">
+        <DecryptText text={children} speed={760} trigger="both" />
+      </span>
     </span>
   </h2>
 );
@@ -31,7 +38,7 @@ export default function Sections() {
   const [openAcc, setOpenAcc] = useState<number>(0);
   const [paused, setPaused] = useState(false);
   const [sent, setSent] = useState('');
-  const [copied, setCopied] = useState<'email' | 'phone' | null>(null);
+  const [copied, setCopied] = useState<'email' | null>(null);
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null);
   const [labFilter, setLabFilter] = useState<LabCategory>('All');
   const [expandedLabId, setExpandedLabId] = useState<string | null>(null);
@@ -53,10 +60,20 @@ export default function Sections() {
     return labProjects.filter((item) => item.category === labFilter);
   }, [labFilter]);
 
-  // Notify the Figma swarm to scan & build any newly rendered lab cards when filter changes
   useEffect(() => {
-    window.dispatchEvent(new CustomEvent('swarm:scan'));
-  }, [labFilter]);
+    const onShowAll = () => setLabFilter('All');
+    window.addEventListener('lab:show-all', onShowAll);
+    return () => window.removeEventListener('lab:show-all', onShowAll);
+  }, []);
+
+  useEffect(() => {
+    if (!selectedProject) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedProject(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedProject]);
 
   useGSAP(
     () => {
@@ -74,6 +91,12 @@ export default function Sections() {
               ease: 'none',
             })
             .to({}, { duration: 1.4 });
+        });
+        ScrollTrigger.create({
+          trigger: '#home',
+          start: 'top bottom',
+          end: 'bottom top',
+          onToggle: (self) => loop.paused(!self.isActive),
         });
       }
 
@@ -116,59 +139,31 @@ export default function Sections() {
         });
       }
 
-      // Counter-directional certification marquees
-      gsap.utils.toArray<HTMLElement>('.marquee-track').forEach((track, i) => {
-        gsap.to(track, {
-          xPercent: i % 2 ? 50 : -50,
-          duration: 42,
-          ease: 'none',
-          repeat: -1,
-          ...(i % 2 ? { startAt: { xPercent: -50 } } : {}),
-        });
-      });
-
-      // Trigger count-up & segment bar when the impact card itself is built by an agent
-      const onBuilt = (evt: Event) => {
-        const target = (evt as CustomEvent<HTMLElement>).detail;
-        if (!target) return;
-
-        if (target.classList.contains('lc-card')) {
-          target.querySelectorAll<HTMLElement>('[data-count]').forEach((el) => {
-            const goal = Number(el.dataset.count || 0);
-            const suffix = el.dataset.suffix || '';
-            const prefix = el.dataset.prefix || '';
-            const counter = { v: 0 };
-            gsap.to(counter, {
-              v: goal,
-              duration: 1.3,
-              ease: 'power2.out',
-              onUpdate: () => {
-                el.textContent = `${prefix}${Math.round(counter.v).toLocaleString()}${suffix}`;
-              },
+      // Count-up numbers + segment bar when the impact card scrolls into view
+      const card = document.querySelector<HTMLElement>('.lc-card');
+      if (card) {
+        ScrollTrigger.create({
+          trigger: card,
+          start: 'top 80%',
+          once: true,
+          onEnter: () => {
+            card.querySelectorAll<HTMLElement>('[data-count]').forEach((el) => {
+              const goal = Number(el.dataset.count || 0);
+              const suffix = el.dataset.suffix || '';
+              const prefix = el.dataset.prefix || '';
+              const c = { v: 0 };
+              gsap.to(c, {
+                v: goal, duration: 1.3, ease: 'power2.out',
+                onUpdate: () => { el.textContent = `${prefix}${Math.round(c.v).toLocaleString()}${suffix}`; },
+              });
             });
-          });
-          gsap.from(target.querySelectorAll('.seg'), {
-            scaleX: 0,
-            transformOrigin: 'left',
-            stagger: 0.14,
-            duration: 0.85,
-            ease: 'power3.out',
-          });
-        }
-      };
-
-      window.addEventListener('swarm:built', onBuilt);
-      return () => {
-        window.removeEventListener('swarm:built', onBuilt);
-      };
+            gsap.from(card.querySelectorAll('.seg'), { scaleX: 0, transformOrigin: 'left', stagger: 0.14, duration: 0.85, ease: 'power3.out' });
+          },
+        });
+      }
     },
     { scope: ref }
   );
-
-  // Pause / play certification marquees
-  useGSAP(() => {
-    gsap.getTweensOf('.marquee-track').forEach((t) => t.timeScale(paused ? 0 : 1));
-  }, [paused]);
 
   // Accordion GSAP height tween
   useGSAP(() => {
@@ -181,7 +176,7 @@ export default function Sections() {
     });
   }, [openAcc]);
 
-  const handleCopy = (val: string, type: 'email' | 'phone') => {
+  const handleCopy = (val: string, type: 'email') => {
     navigator.clipboard?.writeText(val);
     setCopied(type);
     setTimeout(() => setCopied(null), 1800);
@@ -227,9 +222,12 @@ export default function Sections() {
   return (
     <div ref={ref}>
       {/* 1. HERO */}
-      <section id="home" className="hero" data-swarm-section="hero">
+      <section id="home" className="hero">
+        <OrchestrationGraph className="hero-graph build-target" />
         <div className="hero-eyebrow build-target">
-          <span className="mono">{profile.role}</span>
+          <span className="mono">
+            <DecryptText text={profile.role} speed={820} delay={120} trigger="both" />
+          </span>
           <span className="status-pill">
             <i className="status-dot" aria-hidden="true" />
             {profile.availability}
@@ -238,7 +236,9 @@ export default function Sections() {
 
         <h1 className="build-target">
           <span className="mask">
-            <span className="rise">{profile.name}</span>
+            <span className="rise">
+              <DecryptText text={profile.name} speed={680} trigger="both" />
+            </span>
           </span>
           <em>.</em>
         </h1>
@@ -265,11 +265,11 @@ export default function Sections() {
       </section>
 
       {/* 2. FEATURED PROJECTS */}
-      <section id="projects" className="wrap" data-swarm-section="projects">
+      <section id="projects" className="wrap">
         <Title>Featured projects</Title>
         <div className="grid2">
           {projects.map((p) => (
-            <article key={p.id} className="card tilt proj-card build-target">
+            <SpotlightCard key={p.id} id={`proj-${p.id}`} className="card tilt proj-card build-target">
               <div>
                 <div className="proj-meta">
                   <span className="mono">{p.period}</span>
@@ -313,7 +313,7 @@ export default function Sections() {
                   )}
                 </div>
               </div>
-            </article>
+            </SpotlightCard>
           ))}
         </div>
         <a className="link build-target" href={profile.links.github} target="_blank" rel="noreferrer">
@@ -322,7 +322,7 @@ export default function Sections() {
       </section>
 
       {/* 3. VERIFIED IMPACT & SYSTEMS LAB */}
-      <section id="impact" className="wrap" data-swarm-section="impact">
+      <section id="impact" className="wrap">
         <Title>A few more things I&apos;ve built.</Title>
         <div className="card lc-card build-target">
           <div className="lc-top">
@@ -371,6 +371,8 @@ export default function Sections() {
           <small className="mono">{impactMetrics.snapshot}</small>
         </div>
 
+        <GitHubHeatmap />
+
         <div className="lab-controls build-target" role="tablist" aria-label="Filter systems lab projects">
           {(['All', 'AI & Agents', 'Full-Stack', 'Hardware/Systems'] as LabCategory[]).map((cat) => (
             <button
@@ -390,7 +392,7 @@ export default function Sections() {
           {filteredLab.map((item) => {
             const isOpen = expandedLabId === item.id;
             return (
-              <article key={item.id} className="card lab-card build-target">
+              <SpotlightCard key={item.id} id={`lab-${item.id}`} className="card lab-card build-target">
                 <div>
                   <div className="proj-meta">
                     <span className="mono">{item.rawCategory}</span>
@@ -423,17 +425,17 @@ export default function Sections() {
                 >
                   {isOpen ? 'Hide details −' : 'View specs +'}
                 </button>
-              </article>
+              </SpotlightCard>
             );
           })}
         </div>
       </section>
 
       {/* 4. EXPERIENCE */}
-      <section id="experience" className="wrap" data-swarm-section="experience">
+      <section id="experience" className="wrap">
         <Title>Experience</Title>
         <div className="timeline">
-          <div className="rail" aria-hidden="true">
+          <div className="rail build-target" aria-hidden="true">
             <i className="rail-fill" />
           </div>
           {experience.map((e) => (
@@ -459,7 +461,7 @@ export default function Sections() {
       </section>
 
       {/* 5. CERTIFICATIONS MARQUEE */}
-      <section id="certifications" className="full" data-swarm-section="certifications">
+      <section id="certifications" className="full">
         <div className="wrap" style={{ paddingTop: 0 }}>
           <div className="section-head">
             <Title>Badges &amp; certifications</Title>
@@ -473,15 +475,15 @@ export default function Sections() {
           </div>
         </div>
 
-        <div className="build-target">
+        <div>
           {[0, 1].map((rowIdx) => (
             <div
-              className="marquee"
+              className="marquee build-target"
               key={rowIdx}
               onMouseEnter={() => setPaused(true)}
               onMouseLeave={() => setPaused(false)}
             >
-              <div className="marquee-track">
+              <div className={`marquee-track ${paused ? 'is-paused' : ''}`}>
                 {(rowIdx ? [...marqueeRow].reverse() : marqueeRow).map(([title, issuer, date], idx) => (
                   <div className="badge" key={`${rowIdx}-${idx}`}>
                     <b>{title}</b>
@@ -496,24 +498,15 @@ export default function Sections() {
       </section>
 
       {/* 6. TECH STACK */}
-      <section id="stack" className="wrap stack" data-swarm-section="stack">
-        <Title>Tools, technologies &amp; frameworks</Title>
-        {Object.entries(stack).map(([group, items]) => (
-          <div key={group} className="group build-target">
-            <h4 className="mono">{group}</h4>
-            <ul className="pills big interactive">
-              {items.map((tech) => (
-                <li className="pill" key={tech}>
-                  {tech}
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+      <section id="stack" className="full stack">
+        <div className="wrap" style={{ paddingTop: 0 }}>
+          <Title>Tools, technologies &amp; frameworks</Title>
+        </div>
+        <StackMarquee />
       </section>
 
       {/* 7. ACHIEVEMENTS & ACADEMICS ACCORDION */}
-      <section id="extras" className="wrap" data-swarm-section="extras">
+      <section id="extras" className="wrap">
         <Title>Academics, leadership &amp; research</Title>
         {achievements.map((a, i) => (
           <div className="card ach build-target" key={a.title}>
@@ -534,7 +527,7 @@ export default function Sections() {
       </section>
 
       {/* 8. RESUME & CORE PRINCIPLES */}
-      <section id="resume" className="wrap" data-swarm-section="resume">
+      <section id="resume" className="wrap">
         <Title>Resume &amp; engineering principles</Title>
 
         <a
@@ -569,7 +562,7 @@ export default function Sections() {
       </section>
 
       {/* 9. CONTACT */}
-      <section id="contact" className="wrap" data-swarm-section="contact">
+      <section id="contact" className="wrap">
         <Title>Have a role or project in mind?</Title>
         <div className="contact-grid">
           <form className="card form build-target" onSubmit={handleSubmit}>
@@ -596,20 +589,6 @@ export default function Sections() {
                 onClick={() => handleCopy(profile.email, 'email')}
               >
                 {copied === 'email' ? 'Copied' : 'Copy'}
-              </button>
-            </div>
-
-            <div className="card contact-item build-target">
-              <div>
-                <span className="mono">Direct Phone / WhatsApp</span>
-                <strong>{profile.phone}</strong>
-              </div>
-              <button
-                type="button"
-                className="btn ghost sm"
-                onClick={() => handleCopy(profile.phone, 'phone')}
-              >
-                {copied === 'phone' ? 'Copied' : 'Copy'}
               </button>
             </div>
 
@@ -657,7 +636,7 @@ export default function Sections() {
           aria-label={selectedProject.title}
           onClick={() => setSelectedProject(null)}
         >
-          <div className="modal-panel" onClick={(e) => e.stopPropagation()}>
+          <div className="modal-panel" data-lenis-prevent onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
               <div>
                 <span className="mono">
@@ -690,6 +669,13 @@ export default function Sections() {
               <h4>System Architecture</h4>
               <div className="modal-arch">{selectedProject.architecture}</div>
             </div>
+
+            {selectedProject.id === 'apexmedlaw' && (
+              <div className="modal-block">
+                <h4>Document → Timeline Extraction</h4>
+                <DocTimelineDemo events={APEXMEDLAW_SAMPLE_EVENTS} />
+              </div>
+            )}
 
             <div className="proj-metrics">
               {selectedProject.metrics.map((m) => (

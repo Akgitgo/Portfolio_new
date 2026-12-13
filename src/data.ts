@@ -57,7 +57,6 @@ export const profile = {
   location: 'Pune, India',
   availability: 'Available for Full-time Roles & High-Impact Contracts',
   email: 'kulkarniarya37@gmail.com',
-  phone: '+91-8421678114',
   resumePath: '/Arya_Kulkarni_Resume_14.pdf',
   links: {
     github: 'https://github.com/Akgitgo',
